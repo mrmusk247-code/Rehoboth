@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Greatness owner</title>
+<style>
+:root { --bg:#f4f6fb; --panel:#fff; --line:#dbe2ef; --fg:#0f1a2e; --mute:#5a6a85; --accent:#2f6bff; --accent-ink:#fff; --bad:#9a1b1b; --bad-bg:#fdecec; --chip:#eef3ff; color-scheme: light; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg:#0b1220; --panel:#131c2e; --line:#23304a; --fg:#e8eefb; --mute:#94a3bf; --accent:#6d97ff; --accent-ink:#0b1220; --bad:#ffb4b4; --bad-bg:#2e1616; --chip:#1a2740; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg:#0b1220; --panel:#131c2e; --line:#23304a; --fg:#e8eefb; --mute:#94a3bf; --accent:#6d97ff; --accent-ink:#0b1220; --bad:#ffb4b4; --bad-bg:#2e1616; --chip:#1a2740; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.muted { color: var(--mute); font-size: 13px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--mute); font-size: 13px; }
+label { display: block; font-size: 13px; color: var(--mute); margin: 10px 0 4px; }
+input { width: 100%; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); padding: 9px 16px; border-radius: 999px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); width: 100%; margin-top: 14px; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.msg { margin-top: 12px; font-size: 14px; color: var(--bad); background: var(--bad-bg); border-radius: 10px; padding: 8px 12px; }
+.msg[hidden], [hidden] { display: none !important; }
+.grid2 { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 900px) { .wrap { max-width: 1000px; } .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Greatness</h1>
+      <div class="muted">Owner dashboard · Rehoboth</div>
+    </div>
+    <button type="button" id="signout" hidden>Sign out</button>
+  </header>
+
+  <!-- Sign-in: shown until the owner logs in. No figures are on the page before this. -->
+  <section class="card" id="signin">
+    <h2>Sign in</h2>
+    <form id="form" autocomplete="on">
+      <label for="email">Email</label>
+      <input id="email" type="email" required autocomplete="username">
+      <label for="pass">Password</label>
+      <input id="pass" type="password" required autocomplete="current-password">
+      <button class="primary" type="submit" id="go">Sign in</button>
+    </form>
+    <div class="msg" id="err" hidden></div>
+  </section>
+
+  <!-- Figures: shown only after a successful owner sign-in. -->
+  <section id="board" hidden>
+    <div class="card">
+      <div class="top" style="margin-bottom:12px">
+        <h2 style="margin:0">Today and total</h2>
+        <span class="muted" id="when"></span>
+      </div>
+      <div class="stats">
+        <div class="stat"><b id="s1">–</b><span>New sign-ups today</span></div>
+        <div class="stat"><b id="s2">–</b><span>Sign-ups in total</span></div>
+        <div class="stat"><b id="s3">–</b><span>Posts today</span></div>
+        <div class="stat"><b id="s4">–</b><span>Posts in total</span></div>
+      </div>
+    </div>
+    <p class="muted" id="reload-note" style="margin:12px 4px 0">Figures load when you sign in. Refresh the page to update.</p>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Public project values, the same as the app. Access is controlled by the database (owner_stats), not by hiding this page.
+var SUPABASE_URL = "https://fqxpbbuqmfrmdcctqoek.supabase.co";
+var SUPABASE_KEY = "sb_publishable_pNNTxuFPBUE_HzAwbNoL9A_rHeEvP3F";
+var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+var $ = function (id) { return document.getElementById(id); };
+
+function showError(text) { var e = $("err"); e.textContent = text; e.hidden = !text; }
+function fmt(n) { return (Number(n) || 0).toLocaleString("en-GB"); }
+
+function showBoard(stats) {
+  $("s1").textContent = fmt(stats.signups_today);
+  $("s2").textContent = fmt(stats.signups_total);
+  $("s3").textContent = fmt(stats.posts_today);
+  $("s4").textContent = fmt(stats.posts_total);
+  $("when").textContent = "Checked " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("signin").hidden = true;
+  $("board").hidden = false;
+  $("signout").hidden = false;
+}
+
+function showSignIn() {
+  $("board").hidden = true;
+  $("signout").hidden = true;
+  $("signin").hidden = false;
+}
+
+async function loadStats() {
+  var res = await sb.rpc("owner_stats");
+  if (res.error) {
+    // Not the owner, or not signed in: show nothing and say why.
+    await sb.auth.signOut();
+    showSignIn();
+    showError("This account cannot see the owner figures.");
+    return;
+  }
+  showBoard(res.data);
+}
+
+$("form").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  showError("");
+  $("go").disabled = true;
+  var r = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pass").value });
+  $("go").disabled = false;
+  if (r.error) { showError("Sign-in failed. Check the email and password."); return; }
+  $("pass").value = "";
+  await loadStats();
+});
+
+$("signout").addEventListener("click", async function () {
+  await sb.auth.signOut();
+  showSignIn();
+});
+
+// If the owner is already signed in on this device, load the figures straight away.
+(async function () {
+  var s = await sb.auth.getSession();
+  if (s.data && s.data.session) { await loadStats(); }
+})();
+</script>
+</body>
+</html>
